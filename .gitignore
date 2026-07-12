@@ -1,0 +1,15 @@
+# Environment variables (contains your bot token — never commit this)
+.env
+
+# Bot data files
+shop_data.json
+data.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor
+.vscode/
