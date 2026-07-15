@@ -3,14 +3,10 @@ from discord.ext import commands
 import asyncio
 import os
 import json
-import random
-import time
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
-
-# ==================== CONFIGURATION ====================
 
 TOKEN = os.getenv('SHOP_BOT_TOKEN', 'Your token')
 COMMAND_PREFIX = os.getenv('COMMAND_PREFIX', '!')
@@ -19,18 +15,13 @@ DATA_FILE = os.getenv('SHOP_DATA_FILE', 'shop_data.json')
 CURRENCY_NAME = os.getenv('CURRENCY_NAME', 'Coins')
 CURRENCY_SYMBOL = os.getenv('CURRENCY_SYMBOL', '🪙')
 
-# --- Daily claim ---
 DAILY_AMOUNT = int(os.getenv('DAILY_AMOUNT', 100))
-
-# --- Admin role allowed to manage the shop (in addition to server admins) ---
 SHOP_ADMIN_ROLE_NAME = os.getenv('SHOP_ADMIN_ROLE_NAME', '')
 
-# --- NEW: Peer-to-peer payments ---
-# PAY_FEE_PERCENT: an optional "tax" taken from every !pay transfer (0 = no fee).
-# PAY_MIN_AMOUNT: smallest amount someone is allowed to send in one !pay.
 PAY_FEE_PERCENT = float(os.getenv('PAY_FEE_PERCENT', 0))
 PAY_MIN_AMOUNT = int(os.getenv('PAY_MIN_AMOUNT', 1))
-MAX_TRANSACTION_LOG = 200 
+MAX_TRANSACTION_LOG = int(os.getenv('MAX_TRANSACTION_LOG', 200))
+
 def default_data():
     return {
         "balances": {},
@@ -39,7 +30,6 @@ def default_data():
         "shop": {"next_id": 1, "listings": {}},
         "transactions": []
     }
-
 
 def load_data():
     try:
@@ -53,7 +43,6 @@ def load_data():
     except (FileNotFoundError, json.JSONDecodeError):
         return default_data()
 
-
 def save_data():
     try:
         with open(DATA_FILE, "w") as f:
@@ -61,10 +50,8 @@ def save_data():
     except Exception as e:
         print(f"⚠️ Could not save shop data: {e}")
 
-
 def get_balance(user_id):
     return shop_data["balances"].get(str(user_id), 0)
-
 
 def add_balance(user_id, amount, autosave=True):
     uid = str(user_id)
@@ -73,13 +60,12 @@ def add_balance(user_id, amount, autosave=True):
         save_data()
     return shop_data["balances"][uid]
 
-
-def add_item_to_inventory(user_id, item_name, qty=1):
+def add_item_to_inventory(user_id, item_name, qty=1, autosave=True):
     uid = str(user_id)
     shop_data["inventory"].setdefault(uid, {})
     shop_data["inventory"][uid][item_name] = shop_data["inventory"][uid].get(item_name, 0) + qty
-    save_data()
-
+    if autosave:
+        save_data()
 
 def log_transaction(sender_id, receiver_id, amount, fee):
     shop_data["transactions"].append({
@@ -89,13 +75,10 @@ def log_transaction(sender_id, receiver_id, amount, fee):
         "fee": fee,
         "timestamp": datetime.now(timezone.utc).isoformat()
     })
-    
     if len(shop_data["transactions"]) > MAX_TRANSACTION_LOG:
         shop_data["transactions"] = shop_data["transactions"][-MAX_TRANSACTION_LOG:]
 
-
-def transfer_coins(sender_id, receiver_id, amount, fee_percent=PAY_FEE_PERCENT):
-
+def transfer_coins(sender_id, receiver_id, amount, fee_percent):
     if amount <= 0:
         return False, f"Amount must be a positive number of {CURRENCY_NAME}."
     if amount < PAY_MIN_AMOUNT:
@@ -115,27 +98,21 @@ def transfer_coins(sender_id, receiver_id, amount, fee_percent=PAY_FEE_PERCENT):
 
     return True, received
 
-
 shop_data = load_data()
-
 
 intents = discord.Intents.default()
 intents.message_content = True
-intents.members = True  
+intents.members = True
 
 bot = commands.Bot(command_prefix=COMMAND_PREFIX, intents=intents)
 
-_last_chat_earn = {}
-
 _user_locks = {}
-
 
 def get_user_lock(user_id):
     uid = str(user_id)
     if uid not in _user_locks:
         _user_locks[uid] = asyncio.Lock()
     return _user_locks[uid]
-
 
 def is_shop_admin():
     async def predicate(ctx):
@@ -146,8 +123,6 @@ def is_shop_admin():
         return False
     return commands.check(predicate)
 
-
-
 @bot.event
 async def on_ready():
     print(f'✅ {bot.user} is online and ready!')
@@ -155,30 +130,16 @@ async def on_ready():
     print(f'💾 Data file: {DATA_FILE}')
     print(f'🌐 Connected to {len(bot.guilds)} server(s)')
 
-
 @bot.event
 async def on_message(message):
     if message.author.bot:
         return
-
-    if message.guild is not None: 
-        uid = message.author.id
-        now = time.time()
-        last_earn = _last_chat_earn.get(uid, 0)
-
-        if now - last_earn >= CHAT_EARN_COOLDOWN_SECONDS:
-            earned = random.randint(CHAT_EARN_MIN, CHAT_EARN_MAX)
-            add_balance(uid, earned)
-            _last_chat_earn[uid] = now
-
     await bot.process_commands(message)
-
-
 
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
-        return  
+        return
     if isinstance(error, commands.CheckFailure):
         await ctx.send("❌ You don't have permission to do that.")
     elif isinstance(error, commands.NoPrivateMessage):
@@ -195,7 +156,6 @@ async def on_command_error(ctx, error):
         print(f"⚠️ Unhandled command error in '{ctx.command}': {error}")
         await ctx.send("❌ Something went wrong running that command.")
 
-
 @bot.command(name='balance', aliases=['bal'])
 async def balance(ctx, member: discord.Member = None):
     member = member or ctx.author
@@ -207,37 +167,35 @@ async def balance(ctx, member: discord.Member = None):
     )
     await ctx.send(embed=embed)
 
-
 @bot.command(name='daily')
 async def daily(ctx):
     uid = str(ctx.author.id)
     now = datetime.now(timezone.utc)
 
-    last_claim_str = shop_data["last_daily"].get(uid)
-    if last_claim_str:
-        last_claim = datetime.fromisoformat(last_claim_str)
-        next_available = last_claim + timedelta(days=1)
-        if now < next_available:
-            remaining = next_available - now
-            hours, remainder = divmod(int(remaining.total_seconds()), 3600)
-            minutes = remainder // 60
-            await ctx.send(f"⏳ You've already claimed today. Try again in {hours}h {minutes}m.")
-            return
+    async with get_user_lock(ctx.author.id):
+        last_claim_str = shop_data["last_daily"].get(uid)
+        if last_claim_str:
+            last_claim = datetime.fromisoformat(last_claim_str)
+            next_available = last_claim + timedelta(days=1)
+            if now < next_available:
+                remaining = next_available - now
+                hours, remainder = divmod(int(remaining.total_seconds()), 3600)
+                minutes = remainder // 60
+                await ctx.send(f"⏳ You've already claimed today. Try again in {hours}h {minutes}m.")
+                return
 
-    shop_data["last_daily"][uid] = now.isoformat()
-
-    new_balance = add_balance(ctx.author.id, DAILY_AMOUNT)
+        shop_data["last_daily"][uid] = now.isoformat()
+        new_balance = add_balance(ctx.author.id, DAILY_AMOUNT, autosave=False)
+        save_data()
 
     await ctx.send(
         f"✅ You claimed your daily reward of **{DAILY_AMOUNT} {CURRENCY_NAME}** {CURRENCY_SYMBOL}!\n"
         f"New balance: **{new_balance} {CURRENCY_NAME}**"
     )
 
-
 @bot.command(name='pay')
 @commands.guild_only()
 async def pay(ctx, member: discord.Member, amount: int):
-
     if amount <= 0:
         await ctx.send(f"❌ Amount must be a positive number of {CURRENCY_NAME}.")
         return
@@ -246,25 +204,36 @@ async def pay(ctx, member: discord.Member, amount: int):
         await ctx.send("❌ You can't pay a bot.")
         return
 
-    async with get_user_lock(ctx.author.id):
-        success, result = transfer_coins(ctx.author.id, member.id, amount)
+    sender_id = ctx.author.id
+    receiver_id = member.id
+
+    # Lock both sender and receiver in a consistent order to prevent deadlocks
+    lock1 = get_user_lock(sender_id)
+    lock2 = get_user_lock(receiver_id)
+
+    if sender_id < receiver_id:
+        first, second = lock1, lock2
+    else:
+        first, second = lock2, lock1
+
+    async with first:
+        async with second:
+            success, result = transfer_coins(sender_id, receiver_id, amount, PAY_FEE_PERCENT)
 
     if not success:
         await ctx.send(f"❌ {result}")
         return
 
     fee = amount - result
-    fee_note = f" (a {fee} {CURRENCY_NAME} fee was applied)" if fee > 0 else ""
+    fee_note = f" (a fee of {fee} {CURRENCY_NAME} was applied)" if fee > 0 else ""
     await ctx.send(
         f"✅ {ctx.author.display_name} sent **{result} {CURRENCY_NAME}** to "
         f"{member.display_name}{fee_note}!"
     )
 
-
 @bot.command(name='paylog')
 @is_shop_admin()
 async def paylog(ctx, count: int = 10):
-
     count = max(1, min(count, 50))
     recent = shop_data["transactions"][-count:][::-1]
 
@@ -274,12 +243,19 @@ async def paylog(ctx, count: int = 10):
 
     lines = []
     for tx in recent:
+        sender_name = tx.get("from", "?")
+        receiver_name = tx.get("to", "?")
         try:
-            sender = await bot.fetch_user(int(tx["from"]))
-            receiver = await bot.fetch_user(int(tx["to"]))
-            sender_name, receiver_name = sender.name, receiver.name
-        except Exception:
-            sender_name, receiver_name = tx["from"], tx["to"]
+            sender = await bot.fetch_user(int(sender_name))
+            sender_name = sender.name
+        except:
+            pass
+        try:
+            receiver = await bot.fetch_user(int(receiver_name))
+            receiver_name = receiver.name
+        except:
+            pass
+
         fee_note = f" (fee: {tx['fee']})" if tx.get("fee") else ""
         lines.append(f"{sender_name} → {receiver_name}: {tx['amount']} {CURRENCY_NAME}{fee_note}")
 
@@ -289,7 +265,6 @@ async def paylog(ctx, count: int = 10):
         color=discord.Color.dark_gold()
     )
     await ctx.send(embed=embed)
-
 
 @bot.command(name='leaderboard', aliases=['lb'])
 async def leaderboard(ctx, top: int = 10):
@@ -319,28 +294,32 @@ async def leaderboard(ctx, top: int = 10):
 @bot.command(name='shop')
 @commands.guild_only()
 async def shop(ctx):
-   
     listings = shop_data["shop"]["listings"]
 
     if not listings:
         await ctx.send("The shop is empty right now.")
         return
 
-    embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop", color=discord.Color.blue())
+    # Paginate shop listing to avoid >25 embed fields
+    fields = []
     for listing_id, item in listings.items():
         kind_label = "🎭 Role" if item["type"] == "role" else "📦 Item"
         desc = item.get("description", "")
-        embed.add_field(
-            name=f"#{listing_id} — {item['name']} ({kind_label})",
-            value=f"Price: **{item['price']} {CURRENCY_NAME}**" + (f"\n{desc}" if desc else ""),
-            inline=False
-        )
+        value = f"Price: **{item['price']} {CURRENCY_NAME}**" + (f"\n{desc}" if desc else "")
+        fields.append((f"#{listing_id} — {item['name']} ({kind_label})", value))
+
+    embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop", color=discord.Color.blue())
+    for i, (name, value) in enumerate(fields):
+        if i > 0 and i % 25 == 0:
+            await ctx.send(embed=embed)
+            embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop (cont.)", color=discord.Color.blue())
+        embed.add_field(name=name, value=value, inline=False)
+
     embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
     await ctx.send(embed=embed)
 
-
 @bot.command(name='buy')
-@commands.guild_only()  
+@commands.guild_only()
 async def buy(ctx, listing_id: str):
     async with get_user_lock(ctx.author.id):
         listings = shop_data["shop"]["listings"]
@@ -369,12 +348,10 @@ async def buy(ctx, listing_id: str):
             add_balance(ctx.author.id, -price)
             await ctx.author.add_roles(role)
             await ctx.send(f"✅ Purchased role **{role.name}** for {price} {CURRENCY_NAME}!")
-
-        else:  
+        else:
             add_balance(ctx.author.id, -price)
             add_item_to_inventory(ctx.author.id, item["name"])
             await ctx.send(f"✅ Purchased **{item['name']}** for {price} {CURRENCY_NAME}! Check `!inventory`.")
-
 
 @bot.command(name='inventory', aliases=['inv'])
 async def inventory(ctx, member: discord.Member = None):
@@ -393,14 +370,19 @@ async def inventory(ctx, member: discord.Member = None):
     )
     await ctx.send(embed=embed)
 
-
 @bot.command(name='additem')
-@commands.guild_only() 
+@commands.guild_only()
 @is_shop_admin()
 async def additem(ctx, name: str, price: int, *, description: str = ""):
     if price <= 0:
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
+
+    # Check for duplicate names
+    for listing in shop_data["shop"]["listings"].values():
+        if listing["name"].lower() == name.lower():
+            await ctx.send(f"❌ An item or role with the name **{name}** already exists.")
+            return
 
     listing_id = str(shop_data["shop"]["next_id"])
     shop_data["shop"]["listings"][listing_id] = {
@@ -413,14 +395,19 @@ async def additem(ctx, name: str, price: int, *, description: str = ""):
     save_data()
     await ctx.send(f"✅ Added item **{name}** (#{listing_id}) for {price} {CURRENCY_NAME}.")
 
-
 @bot.command(name='addrole')
-@commands.guild_only()  
+@commands.guild_only()
 @is_shop_admin()
 async def addrole(ctx, role: discord.Role, price: int):
     if price <= 0:
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
+
+    # Check for duplicate names
+    for listing in shop_data["shop"]["listings"].values():
+        if listing["name"].lower() == role.name.lower():
+            await ctx.send(f"❌ An item or role with the name **{role.name}** already exists.")
+            return
 
     listing_id = str(shop_data["shop"]["next_id"])
     shop_data["shop"]["listings"][listing_id] = {
@@ -433,19 +420,16 @@ async def addrole(ctx, role: discord.Role, price: int):
     save_data()
     await ctx.send(f"✅ Added role **{role.name}** (#{listing_id}) for {price} {CURRENCY_NAME}.")
 
-
 @bot.command(name='removelisting')
 @commands.guild_only()
 @is_shop_admin()
 async def removelisting(ctx, listing_id: str):
-
     if listing_id in shop_data["shop"]["listings"]:
         removed = shop_data["shop"]["listings"].pop(listing_id)
         save_data()
         await ctx.send(f"🗑️ Removed **{removed['name']}** (#{listing_id}) from the shop.")
     else:
         await ctx.send("❌ No listing with that ID.")
-
 
 @bot.command(name='givecoins')
 @commands.guild_only()
