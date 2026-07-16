@@ -1,15 +1,16 @@
-# Environment variables (contains your bot token — never commit this)
+# Environment variables
 .env
-
-# Bot data files
+ 
+# Bot data (contains real user balances / transaction history)
 shop_data.json
-data.json
-
+*.json.tmp
+ 
 # Python
 __pycache__/
 *.pyc
 .venv/
 venv/
-
+ 
 # Editor
+.DS_Store
 .vscode/

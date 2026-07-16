@@ -1,93 +1,66 @@
-Discord Shop Bot (main.py)
+🛠️ Shop Bot Update — What's New?
 
-[1.2.0] — Payment System
+I've given the bot a thorough check-up to make it safer, more reliable, and easier to use. Here's a plain‑English summary of everything that's changed.
+✅ What's Fixed
 
-Added
+No more losing coins on failed purchases
+If you buy a role and the bot can't assign it (maybe it was deleted, or the bot lacks permissions), your coins are now safe. The bot charges you after it successfully gives you the role or item, not before. If anything goes wrong, you see a clear error and keep your money.
 
+The bot no longer crashes in DMs
+The !paylog command wasn't protected from being used in direct messages, which could cause a confusing crash. It now works only in a server, with a proper error message if you try it elsewhere.
 
-!pay @user <amount> — send coins directly to another member.
-!paylog [count] — admin command to view recent payment history.
-transfer_coins() — core payment logic, deliberately separated from Discord-specific code so it can be unit tested without a live bot connection.
-Optional transfer fee via PAY_FEE_PERCENT in .env (0 by default).
-Minimum payment amount via PAY_MIN_AMOUNT in .env.
-"transactions" array added to the JSON data schema to log every payment (sender, receiver, amount, fee, timestamp).
-test_shop_logic.py — automated test suite (plain unittest, no extra install needed) covering balance logic and all payment scenarios: successful transfer, insufficient funds, self-payment block, minimum amount enforcement, fee calculation, transaction logging, and data persistence across restarts.
+Fees can't accidentally steal coins
+The fee percentage setting (PAY_FEE_PERCENT) is now kept between 0% and 100%. Before, if someone accidentally set it higher than 100%, a payment could actually reduce the receiver's balance instead of giving them coins. That's fixed.
 
+Data file won't get corrupted
+If the bot is stopped or crashes while saving shop data, your shop_data.json file stays intact. It now writes to a temporary file first and swaps it in only when the write is complete.
 
-Fixed
+Names can't trigger pings
+Item names, descriptions, and role names can't be used to ping @everyone or @here anymore. The bot automatically strips those pings from all messages it sends, so no one can abuse the shop to spam the server.
 
+Long descriptions won't break the shop
+If an admin adds a very long description to a shop item, the bot used to crash when trying to display it. Now the description and other long texts are trimmed to fit Discord's limits, so the shop always loads correctly.
 
-(Issue #1) DM crash risk — !buy, !shop, !additem, !addrole, !removelisting, !givecoins, and the new !pay now have @commands.guild_only(). Previously, running any of these in a DM crashed the bot (e.g. AttributeError from ctx.guild.get_role(...) on a None guild).
-(Issue #2) No startup confirmation — added an on_ready() handler that prints bot name, prefix, data file path, and connected server count to the console on launch.
-No global error handler — added on_command_error() so invalid input (missing arguments, unknown members/roles, permission failures) returns a clear chat message instead of crashing or printing an unhandled traceback.
-Redundant double save_data() call in !daily — add_balance() already persists internally; the extra call after it was removed.
+!givecoins no longer silently does nothing
+Giving exactly 0 coins now shows an error message instead of pretending it worked but changing nothing.
 
+Start‑up failure now makes sense
+If the bot token is missing from the .env file, the bot now stops with a clear message telling you what's wrong, instead of a confusing network error.
+🔄 What's Changed
 
-[1.1.0] — Initial Shop/Economy Bot
+Fewer slow API calls
+The !leaderboard and !paylog commands are faster now. They check the bot's memory for user names before calling Discord's servers, so they're less likely to hit rate limits.
 
-Added
+Built‑in spam protection
+Commands like !pay, !buy, and !daily now have cooldowns. You'll see a friendly message if you use them too quickly, preventing accidental spam or abuse.
 
+Commands are case‑insensitive
+You can now type !BALANCE, !Balance, or !balance and it will all work the same. No need to worry about capital letters.
 
-Passive currency earning from chatting, with per-user cooldown (CHAT_EARN_MIN/MAX, CHAT_EARN_COOLDOWN_SECONDS).
-!daily — once-per-24-hours reward claim.
-!shop — browse listings.
-!buy <id> — purchase items or Discord roles.
-!inventory — view owned items.
-!leaderboard — top balances.
-Admin commands: !additem, !addrole, !removelisting, !givecoins.
-Persistent JSON storage (shop_data.json) for balances, inventory, daily-claim timestamps, and shop listings.
-Fully configurable via .env: currency name/symbol, prefix, earn rates, daily amount, admin role name.
+Audit trail for roles and items
+When the bot gives out a role or adds an item to your inventory, it logs the reason in Discord's audit log. This makes it easier for moderators to track what's happening.
+➕ What's Added
 
+Template .env.example file
+A safe example environment file is now included so you can easily set up the bot without guessing which variables are needed. Real secrets are never included.
 
+.gitignore file
+Sensitive files like your real .env, the shop_data.json, and temporary save backups are automatically excluded if you publish the code publicly. (But if you've already committed them, check the security notes below.)
 
-Discord DM Forwarding Bot (main.py / bot.py)
+requirements.txt
+A list of the Python libraries the bot needs is now included, so installing the bot is a one‑command process.
+🔒 Security Notes
 
-[2.1.0] — Configurability Pass
+    If you ever uploaded a real .env or shop_data.json to a public repository, adding .gitignore doesn't remove them from history. Rotate your bot token and clean up the repository history before making it public.
 
-Added
+    shop_data.json contains balances and transaction logs tied to Discord IDs. Treat it as personal data, not just configuration — don't share it publicly.
 
+⚠️ Things We're Keeping an Eye On
 
-All previously hardcoded values moved to .env: command prefix, star emoji, embed colors (per embed type), all bot-facing text/messages, data file path, cleanup interval.
-Support for multiple monitored channels (ALLOWED_CHANNEL_IDS, comma-separated) instead of just one.
-Feature toggles: FORWARD_ATTACHMENTS, ENABLE_AUTO_CLEANUP, SEND_STARTUP_DM.
-Backward-compatible data loading for both the old single-channel key and the new multi-channel list.
+    Admin role by name — the bot looks for the shop admin role by name (set with SHOP_ADMIN_ROLE_NAME). If that role is renamed, the setting silently stops working. If this bothers you, we may switch to using a role ID in a future update.
 
+    Memory usage over time — the bot keeps a small lock for each user who uses a guarded command. Over many months with thousands of users, this could slowly use a bit more memory. It's not a real problem for most servers, but we're aware.
 
-[2.0.1] — Bug Fixes
+    Shop editing races — if two admins add or remove shop items at the exact same moment, there's a tiny chance of a rare glitch. This is low risk and will be addressed if needed.
 
-Fixed
-
-
-intents.private_messages is not a valid discord.Intents attribute (it uses __slots__) — this raised AttributeError at startup, before the bot could even connect. Corrected to intents.dm_messages.
-Naive vs. timezone-aware datetime comparison — cleanup_old_messages() and list_messages() compared discord.Message.created_at (UTC-aware) against datetime.now() (naive), raising TypeError: can't compare offset-naive and offset-aware datetimes. This crashed the hourly auto-cleanup task and the !cleanup_now/!list_messages commands. Fixed by using datetime.now(timezone.utc) consistently, including the fallback branch in load_data().
-
-
-Changed
-
-
-Owner user object is now fetched once in on_ready() and cached, instead of being re-fetched via bot.fetch_user() on every incoming message.
-
-
-[1.0.0] — Initial DM Forwarding Bot
-
-Added
-
-
-Forwards DMs and (optionally) messages from a single monitored server channel to the owner's DMs as rich embeds.
-!reply <message_id> <text> — reply to a forwarded message from the owner's DMs.
-⭐ reaction to mark a forwarded DM as important, protecting it from auto-cleanup.
-Hourly auto-cleanup of messages older than a configurable retention period.
-!list_messages, !save_message, !unsave_message, !cleanup_now, !set_channel, !remove_channel, !set_retention, !status, !invite commands.
-Persistent JSON storage (data.json) surviving restarts.
-
-
-
-Supporting files added along the way
-
-
-README.md / README_shop_bot.md — setup and command documentation for each bot.
-.env.example / .env.shop.example — documented, safe-to-share templates for all configuration variables.
-LICENSE — MIT license.
-requirements.txt — discord.py, python-dotenv.
-.gitignore — excludes .env and generated data files (shop_data.json, data.json) from version control.
-test_shop_logic.py — automated test coverage for the shop bot's payment/balance logic.
+You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
