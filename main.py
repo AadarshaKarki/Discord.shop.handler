@@ -161,7 +161,6 @@ async def resolve_user(user_id_str):
 def is_shop_admin():
     async def predicate(ctx):
         if ctx.guild is None:
-           
             return False
         if ctx.author.guild_permissions.administrator:
             return True
@@ -190,10 +189,11 @@ async def on_message(message):
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
         return
+    if isinstance(error, commands.NoPrivateMessage):
+        await ctx.send("❌ This command only works inside a server, not in DMs.")
+        return
     if isinstance(error, commands.CheckFailure):
         await ctx.send("❌ You don't have permission to do that.")
-    elif isinstance(error, commands.NoPrivateMessage):
-        await ctx.send("❌ This command only works inside a server, not in DMs.")
     elif isinstance(error, commands.MemberNotFound):
         await ctx.send("❌ Couldn't find that member. Try mentioning them with @.")
     elif isinstance(error, commands.RoleNotFound):
@@ -264,7 +264,6 @@ async def pay(ctx, member: discord.Member, amount: int):
     sender_id = ctx.author.id
     receiver_id = member.id
 
-    
     lock1 = get_user_lock(sender_id)
     lock2 = get_user_lock(receiver_id)
 
@@ -358,13 +357,11 @@ async def shop(ctx):
         await ctx.send("The shop is empty right now.")
         return
 
-    
     fields = []
     for listing_id, item in listings.items():
         kind_label = "🎭 Role" if item["type"] == "role" else "📦 Item"
         desc = item.get("description", "")
         value = f"Price: **{item['price']} {CURRENCY_NAME}**" + (f"\n{desc}" if desc else "")
-   
         if len(value) > EMBED_FIELD_VALUE_LIMIT:
             value = value[:EMBED_FIELD_VALUE_LIMIT - 1] + "…"
         fields.append((f"#{listing_id} — {item['name']} ({kind_label})", value))
@@ -372,6 +369,7 @@ async def shop(ctx):
     embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop", color=discord.Color.blue())
     for i, (name, value) in enumerate(fields):
         if i > 0 and i % 25 == 0:
+            embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
             await ctx.send(embed=embed)
             embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop (cont.)", color=discord.Color.blue())
         embed.add_field(name=name, value=value, inline=False)
@@ -408,17 +406,13 @@ async def buy(ctx, listing_id: str):
                 await ctx.send(f"You already have the **{role.name}** role.")
                 return
 
-    
             try:
                 await ctx.author.add_roles(role, reason=f"Shop purchase #{listing_id}")
-            except discord.Forbidden:
+            except Exception:
                 await ctx.send(
-                    "❌ I don't have permission to grant that role (check my role "
-                    "position and Manage Roles permission). You were not charged."
+                    "❌ Something went wrong while granting the role. "
+                    "You have not been charged."
                 )
-                return
-            except discord.HTTPException:
-                await ctx.send("❌ Something went wrong granting that role. You were not charged.")
                 return
 
             add_balance(ctx.author.id, -price)
@@ -455,12 +449,12 @@ async def inventory(ctx, member: discord.Member = None):
 @bot.command(name='additem')
 @commands.guild_only()
 @is_shop_admin()
+@commands.cooldown(1, 3, commands.BucketType.user)
 async def additem(ctx, name: str, price: int, *, description: str = ""):
     if price <= 0:
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
 
-    # Check for duplicate names
     for listing in shop_data["shop"]["listings"].values():
         if listing["name"].lower() == name.lower():
             await ctx.send(f"❌ An item or role with the name **{name}** already exists.")
@@ -481,12 +475,12 @@ async def additem(ctx, name: str, price: int, *, description: str = ""):
 @bot.command(name='addrole')
 @commands.guild_only()
 @is_shop_admin()
+@commands.cooldown(1, 3, commands.BucketType.user)
 async def addrole(ctx, role: discord.Role, price: int):
     if price <= 0:
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
 
-    # Check for duplicate names
     for listing in shop_data["shop"]["listings"].values():
         if listing["name"].lower() == role.name.lower():
             await ctx.send(f"❌ An item or role with the name **{role.name}** already exists.")
@@ -507,6 +501,7 @@ async def addrole(ctx, role: discord.Role, price: int):
 @bot.command(name='removelisting')
 @commands.guild_only()
 @is_shop_admin()
+@commands.cooldown(1, 3, commands.BucketType.user)
 async def removelisting(ctx, listing_id: str):
     if listing_id in shop_data["shop"]["listings"]:
         removed = shop_data["shop"]["listings"].pop(listing_id)
@@ -520,8 +515,8 @@ async def removelisting(ctx, listing_id: str):
 @commands.guild_only()
 @is_shop_admin()
 async def givecoins(ctx, member: discord.Member, amount: int):
-    if amount == 0:
-        await ctx.send(f"❌ Amount can't be zero.")
+    if amount <= 0:
+        await ctx.send(f"❌ Amount must be a positive number of {CURRENCY_NAME}.")
         return
     new_balance = add_balance(member.id, amount)
     await ctx.send(f"✅ {member.display_name}'s new balance: {new_balance} {CURRENCY_NAME}.")

@@ -63,4 +63,17 @@ A list of the Python libraries the bot needs is now included, so installing the 
 
     Shop editing races — if two admins add or remove shop items at the exact same moment, there's a tiny chance of a rare glitch. This is low risk and will be addressed if needed.
 
+    ## v1.1.0 (2026-07-17)
+
+### Bug Fixes
+
+- Fixed wrong error message when using guild‑only commands in DMs.  
+  They now correctly show "This command only works inside a server, not in DMs."
+- `!givecoins` no longer accepts negative amounts – only positive values are allowed.
+- Buying a role now safely handles any unexpected error during role assignment.  
+  The user is never charged if the role can't be granted.
+- The shop command now shows the `"Buy with: !buy <id>"` footer on every page,  
+  not just the last one.
+- Added a 3‑second cooldown to `additem`, `addrole`, and `removelisting` to prevent accidental spam.
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
