@@ -18,7 +18,6 @@ CURRENCY_SYMBOL = os.getenv('CURRENCY_SYMBOL', '🪙')
 DAILY_AMOUNT = int(os.getenv('DAILY_AMOUNT', 100))
 SHOP_ADMIN_ROLE_NAME = os.getenv('SHOP_ADMIN_ROLE_NAME', '')
 
-
 PAY_FEE_PERCENT = max(0.0, min(100.0, float(os.getenv('PAY_FEE_PERCENT', 0))))
 PAY_MIN_AMOUNT = int(os.getenv('PAY_MIN_AMOUNT', 1))
 MAX_TRANSACTION_LOG = int(os.getenv('MAX_TRANSACTION_LOG', 200))
@@ -51,7 +50,6 @@ def load_data():
 
 
 def save_data():
-  
     tmp_path = f"{DATA_FILE}.tmp"
     try:
         with open(tmp_path, "w") as f:
@@ -125,7 +123,6 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
 
-
 bot = commands.Bot(
     command_prefix=COMMAND_PREFIX,
     intents=intents,
@@ -144,7 +141,6 @@ def get_user_lock(user_id):
 
 
 async def resolve_user(user_id_str):
-   
     try:
         uid = int(user_id_str)
     except (TypeError, ValueError):
@@ -154,6 +150,8 @@ async def resolve_user(user_id_str):
         return user
     try:
         return await bot.fetch_user(uid)
+    except discord.errors.NotFound:   # DEBUG: specific exception
+        return None
     except Exception:
         return None
 
@@ -176,6 +174,10 @@ async def on_ready():
     print(f'📋 Command prefix: {COMMAND_PREFIX}')
     print(f'💾 Data file: {DATA_FILE}')
     print(f'🌐 Connected to {len(bot.guilds)} server(s)')
+    # DEBUG: warn if message_content intent is missing (commands won't work)
+    if not bot.intents.message_content:
+        print("⚠️ WARNING: message_content intent is NOT enabled! "
+              "The bot will not see message text and commands will fail.")
 
 
 @bot.event
@@ -207,6 +209,26 @@ async def on_command_error(ctx, error):
     else:
         print(f"⚠️ Unhandled command error in '{ctx.command}': {error}")
         await ctx.send("❌ Something went wrong running that command.")
+
+
+# DEBUG: Custom help command (makes the bot beginner-friendly)
+@bot.command(name='help')
+async def help_command(ctx):
+    prefix = COMMAND_PREFIX
+    embed = discord.Embed(
+        title="🛒 Shop Bot Help",
+        description=f"**Prefix:** `{prefix}`\n**Currency:** {CURRENCY_SYMBOL} {CURRENCY_NAME}",
+        color=discord.Color.blurple()
+    )
+    embed.add_field(name=f"`{prefix}balance [@user]`", value="Check your or someone's coin balance.", inline=False)
+    embed.add_field(name=f"`{prefix}daily`", value=f"Claim {DAILY_AMOUNT} {CURRENCY_NAME} every 24 hours.", inline=False)
+    embed.add_field(name=f"`{prefix}pay @user <amount>`", value="Send coins to another member.", inline=False)
+    embed.add_field(name=f"`{prefix}leaderboard`", value="Show the richest members.", inline=False)
+    embed.add_field(name=f"`{prefix}shop`", value="View items and roles for sale.", inline=False)
+    embed.add_field(name=f"`{prefix}buy <ID>`", value="Buy a shop listing.", inline=False)
+    embed.add_field(name=f"`{prefix}inventory [@user]`", value="See your items.", inline=False)
+    embed.add_field(name="🔒 Admin commands", value="`additem`, `addrole`, `removelisting`, `givecoins`, `paylog`", inline=False)
+    await ctx.send(embed=embed)
 
 
 @bot.command(name='balance', aliases=['bal'])
@@ -408,11 +430,11 @@ async def buy(ctx, listing_id: str):
 
             try:
                 await ctx.author.add_roles(role, reason=f"Shop purchase #{listing_id}")
+            except discord.Forbidden:   # DEBUG: specific permission error
+                await ctx.send("❌ I don't have permission to give that role. You have not been charged.")
+                return
             except Exception:
-                await ctx.send(
-                    "❌ Something went wrong while granting the role. "
-                    "You have not been charged."
-                )
+                await ctx.send("❌ Something went wrong while granting the role. You have not been charged.")
                 return
 
             add_balance(ctx.author.id, -price)
@@ -481,9 +503,13 @@ async def addrole(ctx, role: discord.Role, price: int):
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
 
+    # DEBUG: check both name AND role ID for duplicates
     for listing in shop_data["shop"]["listings"].values():
         if listing["name"].lower() == role.name.lower():
             await ctx.send(f"❌ An item or role with the name **{role.name}** already exists.")
+            return
+        if listing["type"] == "role" and listing.get("role_id") == role.id:
+            await ctx.send(f"❌ The role **{role.name}** is already in the shop.")
             return
 
     listing_id = str(shop_data["shop"]["next_id"])

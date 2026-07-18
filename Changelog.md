@@ -76,4 +76,22 @@ A list of the Python libraries the bot needs is now included, so installing the 
   not just the last one.
 - Added a 3‑second cooldown to `additem`, `addrole`, and `removelisting` to prevent accidental spam.
 
+## [1.1.1] – 2026-07-18
+
+### 🔧 Fixed
+
+- `resolve_user()` now catches the specific `discord.errors.NotFound` exception instead of a bare `Exception`, improving error handling.
+- The `buy` command now handles `discord.Forbidden` separately when the bot lacks permission to assign a role, giving a clearer error message.
+- `addrole` now checks for **duplicate role IDs** in addition to duplicate names, preventing the same role from being added to the shop twice.
+
+### ✨ Added
+
+- Built‑in `!help` command that displays all available commands and their usage. Great for beginners.
+- Startup warning when the `message_content` intent is not enabled – helps users diagnose issues quickly.
+
+### 🧹 Improved
+
+- Minor code comments and formatting were cleaned up for better readability.
+- Error messages are slightly more consistent across commands
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
