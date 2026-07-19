@@ -94,4 +94,12 @@ A list of the Python libraries the bot needs is now included, so installing the 
 - Minor code comments and formatting were cleaned up for better readability.
 - Error messages are slightly more consistent across commands
 
+## [1.1.2] – 2026-07-19
+
+### 🔧 Fixed
+
+- `resolve_user()` now catches the specific `discord.errors.NotFound` exception instead of a bare `Exception`, making error handling more precise.
+- The `buy` command now handles `discord.Forbidden` separately when the bot lacks permission to assign a role, giving a clearer error message instead of a generic failure.
+- `addrole` now checks for duplicate **role IDs** in addition to duplicate names, preventing the same role from being added to the shop twice.
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒

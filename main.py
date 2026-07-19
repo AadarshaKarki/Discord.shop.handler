@@ -53,7 +53,7 @@ def save_data():
     tmp_path = f"{DATA_FILE}.tmp"
     try:
         with open(tmp_path, "w") as f:
-            json.dump(shop_data, f, indent=2)
+            json.dump(shop_data, f, indent=2, ensure_ascii=False)  # keep emojis readable
         os.replace(tmp_path, DATA_FILE)
     except Exception as e:
         print(f"⚠️ Could not save shop data: {e}")
@@ -150,7 +150,7 @@ async def resolve_user(user_id_str):
         return user
     try:
         return await bot.fetch_user(uid)
-    except discord.errors.NotFound:   # DEBUG: specific exception
+    except discord.errors.NotFound:
         return None
     except Exception:
         return None
@@ -174,7 +174,6 @@ async def on_ready():
     print(f'📋 Command prefix: {COMMAND_PREFIX}')
     print(f'💾 Data file: {DATA_FILE}')
     print(f'🌐 Connected to {len(bot.guilds)} server(s)')
-    # DEBUG: warn if message_content intent is missing (commands won't work)
     if not bot.intents.message_content:
         print("⚠️ WARNING: message_content intent is NOT enabled! "
               "The bot will not see message text and commands will fail.")
@@ -211,8 +210,8 @@ async def on_command_error(ctx, error):
         await ctx.send("❌ Something went wrong running that command.")
 
 
-# DEBUG: Custom help command (makes the bot beginner-friendly)
 @bot.command(name='help')
+@commands.cooldown(1, 3, commands.BucketType.user)  # small cooldown to prevent spam
 async def help_command(ctx):
     prefix = COMMAND_PREFIX
     embed = discord.Embed(
@@ -394,6 +393,7 @@ async def shop(ctx):
             embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
             await ctx.send(embed=embed)
             embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop (cont.)", color=discord.Color.blue())
+            embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")  # footer on all pages
         embed.add_field(name=name, value=value, inline=False)
 
     embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
@@ -430,7 +430,7 @@ async def buy(ctx, listing_id: str):
 
             try:
                 await ctx.author.add_roles(role, reason=f"Shop purchase #{listing_id}")
-            except discord.Forbidden:   # DEBUG: specific permission error
+            except discord.Forbidden:
                 await ctx.send("❌ I don't have permission to give that role. You have not been charged.")
                 return
             except Exception:
@@ -503,7 +503,6 @@ async def addrole(ctx, role: discord.Role, price: int):
         await ctx.send(f"❌ Price must be a positive number of {CURRENCY_NAME}.")
         return
 
-    # DEBUG: check both name AND role ID for duplicates
     for listing in shop_data["shop"]["listings"].values():
         if listing["name"].lower() == role.name.lower():
             await ctx.send(f"❌ An item or role with the name **{role.name}** already exists.")
