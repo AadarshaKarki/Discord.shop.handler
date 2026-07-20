@@ -15,12 +15,28 @@ DATA_FILE = os.getenv('SHOP_DATA_FILE', 'shop_data.json')
 CURRENCY_NAME = os.getenv('CURRENCY_NAME', 'Coins')
 CURRENCY_SYMBOL = os.getenv('CURRENCY_SYMBOL', '🪙')
 
-DAILY_AMOUNT = int(os.getenv('DAILY_AMOUNT', 100))
+# --- Safe number reading from .env with friendly errors ---
+try:
+    DAILY_AMOUNT = int(os.getenv('DAILY_AMOUNT', 100))
+except ValueError:
+    raise SystemExit("❌ DAILY_AMOUNT must be a number (e.g. 100). Check your .env file.")
+
 SHOP_ADMIN_ROLE_NAME = os.getenv('SHOP_ADMIN_ROLE_NAME', '')
 
-PAY_FEE_PERCENT = max(0.0, min(100.0, float(os.getenv('PAY_FEE_PERCENT', 0))))
-PAY_MIN_AMOUNT = int(os.getenv('PAY_MIN_AMOUNT', 1))
-MAX_TRANSACTION_LOG = int(os.getenv('MAX_TRANSACTION_LOG', 200))
+try:
+    PAY_FEE_PERCENT = max(0.0, min(100.0, float(os.getenv('PAY_FEE_PERCENT', 0))))
+except ValueError:
+    raise SystemExit("❌ PAY_FEE_PERCENT must be a number between 0 and 100. Check your .env file.")
+
+try:
+    PAY_MIN_AMOUNT = int(os.getenv('PAY_MIN_AMOUNT', 1))
+except ValueError:
+    raise SystemExit("❌ PAY_MIN_AMOUNT must be a number. Check your .env file.")
+
+try:
+    MAX_TRANSACTION_LOG = int(os.getenv('MAX_TRANSACTION_LOG', 200))
+except ValueError:
+    raise SystemExit("❌ MAX_TRANSACTION_LOG must be a number. Check your .env file.")
 
 EMBED_FIELD_VALUE_LIMIT = 1024
 EMBED_DESCRIPTION_LIMIT = 4096
@@ -38,7 +54,7 @@ def default_data():
 
 def load_data():
     try:
-        with open(DATA_FILE, "r") as f:
+        with open(DATA_FILE, "r", encoding="utf-8") as f:          # UTF-8 reading
             data = json.load(f)
         base = default_data()
         base.update(data)
@@ -52,8 +68,8 @@ def load_data():
 def save_data():
     tmp_path = f"{DATA_FILE}.tmp"
     try:
-        with open(tmp_path, "w") as f:
-            json.dump(shop_data, f, indent=2, ensure_ascii=False)  # keep emojis readable
+        with open(tmp_path, "w", encoding="utf-8") as f:          # UTF-8 writing
+            json.dump(shop_data, f, indent=2, ensure_ascii=False)
         os.replace(tmp_path, DATA_FILE)
     except Exception as e:
         print(f"⚠️ Could not save shop data: {e}")
@@ -211,7 +227,7 @@ async def on_command_error(ctx, error):
 
 
 @bot.command(name='help')
-@commands.cooldown(1, 3, commands.BucketType.user)  # small cooldown to prevent spam
+@commands.cooldown(1, 3, commands.BucketType.user)
 async def help_command(ctx):
     prefix = COMMAND_PREFIX
     embed = discord.Embed(
@@ -393,7 +409,7 @@ async def shop(ctx):
             embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
             await ctx.send(embed=embed)
             embed = discord.Embed(title=f"{CURRENCY_SYMBOL} Shop (cont.)", color=discord.Color.blue())
-            embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")  # footer on all pages
+            embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
         embed.add_field(name=name, value=value, inline=False)
 
     embed.set_footer(text=f"Buy with: {COMMAND_PREFIX}buy <id>")
@@ -543,7 +559,8 @@ async def givecoins(ctx, member: discord.Member, amount: int):
     if amount <= 0:
         await ctx.send(f"❌ Amount must be a positive number of {CURRENCY_NAME}.")
         return
-    new_balance = add_balance(member.id, amount)
+    async with get_user_lock(member.id):          # added lock for safety
+        new_balance = add_balance(member.id, amount)
     await ctx.send(f"✅ {member.display_name}'s new balance: {new_balance} {CURRENCY_NAME}.")
 
 

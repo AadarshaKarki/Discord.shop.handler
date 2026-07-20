@@ -102,4 +102,16 @@ A list of the Python libraries the bot needs is now included, so installing the 
 - The `buy` command now handles `discord.Forbidden` separately when the bot lacks permission to assign a role, giving a clearer error message instead of a generic failure.
 - `addrole` now checks for duplicate **role IDs** in addition to duplicate names, preventing the same role from being added to the shop twice.
 
+## [1.1.3] – 2026-07-20
+
+### 🔧 Fixed
+
+- All file reading/writing now uses `encoding="utf-8"` so emojis in `shop_data.json` work correctly on every operating system.
+- Environment variables like `DAILY_AMOUNT` now produce a clear, friendly error if they contain text instead of a number, instead of crashing silently.
+- The `!givecoins` admin command now uses a per‑user lock, matching the safety of other balance‑changing commands.
+
+### 🧹 Improved
+
+- Even friendlier startup messages when a `.env` value is misconfigured.
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
