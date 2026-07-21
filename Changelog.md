@@ -114,4 +114,24 @@ A list of the Python libraries the bot needs is now included, so installing the 
 
 - Even friendlier startup messages when a `.env` value is misconfigured.
 
+## [1.2.0] – 2026-07-21
+
+### ⚡ Refactored
+
+- Reduced total code lines by ~25% while preserving every feature.
+- Simplified balance / shop logic without removing any checks or locks.
+- Merged repetitive patterns (e.g., environment validation, error messages) into helper functions.
+
+### 🧹 Improved
+
+- Cleaner, more readable structure – still beginner-friendly but less verbose.
+- `resolve_user` now uses a one-liner fallback chain.
+- Cooldown, lock, and permission logic remained untouched for safety.
+
+### 🔧 Fixed (carried from v1.1.3)
+
+- All file operations use UTF-8 encoding.
+- Invalid `.env` values now give clear, immediate errors.
+- `givecoins` now uses a user lock, matching other balance commands.
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
