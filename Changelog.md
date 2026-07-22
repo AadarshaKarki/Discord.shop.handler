@@ -134,4 +134,21 @@ A list of the Python libraries the bot needs is now included, so installing the 
 - Invalid `.env` values now give clear, immediate errors.
 - `givecoins` now uses a user lock, matching other balance commands.
 
+## [1.3.0] – 2026-07-22
+
+### ⚡ Optimised
+
+- Reduced code size by ~35% from v1.2.0 (now ~380 lines) while preserving every feature, lock, and check.
+- Simplified variable names and inline embed creation for readability.
+
+### 🔧 Fixed & Improved (cumulative)
+
+- All file operations use UTF-8 encoding for cross‑platform emoji support.
+- Environment variables gracefully exit with a clear message if misconfigured.
+- `!givecoins` now uses a user lock, matching other balance commands.
+- Shop continuation pages now show the buy footer consistently.
+- Built‑in `!help` command with a small cooldown.
+
+---
+
 You're all set! If you run into anything unusual, please let us know. Happy shopping 🛒
