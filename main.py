@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 load_dotenv()
 
-# --- Settings from .env (with friendly validation) ---
 TOKEN = os.getenv('SHOP_BOT_TOKEN')
 PREFIX = os.getenv('COMMAND_PREFIX', '!')
 DATA_FILE = os.getenv('SHOP_DATA_FILE', 'shop_data.json')
@@ -24,7 +23,7 @@ try:
 except ValueError:
     raise SystemExit("❌ PAY_FEE_PERCENT must be 0-100. Check .env.")
 
-# --- Data helpers ---
+
 def default_data():
     return {"balances": {}, "inventory": {}, "last_daily": {},
             "shop": {"next_id": 1, "listings": {}}, "transactions": []}
@@ -88,12 +87,12 @@ def transfer(sender, receiver, amount, fee_pct):
     save_data()
     return True, received
 
-# --- Bot setup ---
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix=PREFIX, intents=intents,
-                   allowed_mentions=discord.AllowedMentions.none(), case_insensitive=True)
+                   allowed_mentions=discord.AllowedMentions.none(),
+                   case_insensitive=True, help_command=None)
 
 _locks = {}
 def lock(uid):
@@ -113,7 +112,7 @@ def admin_check():
         return ADMIN_ROLE_NAME and any(r.name == ADMIN_ROLE_NAME for r in ctx.author.roles)
     return commands.check(pred)
 
-# --- Events ---
+
 @bot.event
 async def on_ready():
     print(f'✅ {bot.user} online | prefix="{PREFIX}" | servers={len(bot.guilds)}')
